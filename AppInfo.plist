@@ -3,6 +3,12 @@
 <plist version="1.0">
 <dict>
     <!-- Keys Xcode cannot generate from build settings; merged with the generated Info.plist. -->
+    <key>CFBundleDisplayName</key>
+    <string>Redmi Watch Installer</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Used to connect to your watch and send apps to it.</string>
+    <key>UILaunchScreen</key>
+    <dict/>
     <key>UIFileSharingEnabled</key>
     <true/>
     <key>LSSupportsOpeningDocumentsInPlace</key>

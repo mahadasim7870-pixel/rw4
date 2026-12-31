@@ -22,6 +22,10 @@ jobs:
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - name: Package the IPA
         run: |
+          plutil -p build/Build/Products/Release-iphoneos/RedmiWatchInstaller.app/Info.plist
+          for key in NSBluetoothAlwaysUsageDescription UILaunchScreen CFBundleDisplayName; do
+            plutil -extract $key xml1 -o /dev/null build/Build/Products/Release-iphoneos/RedmiWatchInstaller.app/Info.plist
+          done
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/RedmiWatchInstaller.app Payload/
           zip -qry RedmiWatchInstaller-unsigned.ipa Payload
