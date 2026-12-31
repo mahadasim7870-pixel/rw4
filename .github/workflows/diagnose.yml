@@ -1,0 +1,42 @@
+name: Launch check
+on:
+  push:
+    branches: [diag]
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for the simulator
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild build -project RedmiWatchInstaller.xcodeproj -target RedmiWatchInstaller \
+            -configuration Release -sdk iphonesimulator SYMROOT="$PWD/out" CODE_SIGN_IDENTITY=- | tail -5
+      - name: Launch and take pictures
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices, reverse=True):
+              for d in devices[runtime]:
+                  if "iOS" in runtime and d["name"].startswith("iPhone"):
+                      print(d["udid"]); sys.exit()
+          ')
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" out/Release-iphonesimulator/RedmiWatchInstaller.app
+          xcrun simctl launch "$UDID" com.mahad.RedmiWatchInstaller | tee launch.txt
+          PID=$(awk '{print $2}' launch.txt)
+          for wait in 10 50; do
+            sleep $wait
+            xcrun simctl io "$UDID" screenshot shot.png
+            sips -Z 600 -s format jpeg -s formatOptions 50 shot.png --out small.jpg >/dev/null
+            echo "SHOT-BEGIN $wait"; base64 -i small.jpg -b 2000; echo "SHOT-END"
+          done
+          echo "PROCESS:"; ps -p $PID -o pid,%cpu,rss,state || echo "the app is no longer running"
+          echo "SAMPLE:"; sample $PID 3 2>&1 | head -80 || true
+          echo "APPLOG:"; xcrun simctl spawn "$UDID" log show --last 2m --style compact \
+            --predicate 'process == "RedmiWatchInstaller" AND (messageType == error OR messageType == fault)' | head -60
