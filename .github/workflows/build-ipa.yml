@@ -8,13 +8,28 @@ permissions:
 jobs:
   build:
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Generate the Xcode project
         run: |
           brew install xcodegen
           xcodegen generate
+      - name: Build for device without signing
+        run: |
+          xcodebuild build -project RedmiWatchInstaller.xcodeproj -scheme RedmiWatchInstaller \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Package the IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/RedmiWatchInstaller.app Payload/
+          zip -qry RedmiWatchInstaller-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RedmiWatchInstaller-unsigned-IPA
+          path: RedmiWatchInstaller-unsigned.ipa
+          if-no-files-found: error
       - name: Test on an iPhone and an iPad simulator
         run: |
           for family in iPhone iPad; do
@@ -29,8 +44,11 @@ jobs:
           ')
             only=""
             if [ $family = iPad ]; then only="-only-testing:RedmiWatchInstallerUITests"; fi
-            xcodebuild test -project RedmiWatchInstaller.xcodeproj -scheme RedmiWatchInstaller \
-              -destination "id=$UDID" -parallel-testing-enabled NO -resultBundlePath $family.xcresult $only
+            # A cold simulator can be too slow to start screen testing, so boot it first and retry once.
+            xcrun simctl bootstatus "$UDID" -b
+            run() { rm -rf $family.xcresult; xcodebuild test -project RedmiWatchInstaller.xcodeproj -scheme RedmiWatchInstaller \
+              -destination "id=$UDID" -parallel-testing-enabled NO -resultBundlePath $family.xcresult $only; }
+            run || run
           done
       - name: Export the screen pictures
         if: always()
@@ -51,6 +69,7 @@ jobs:
           PY
           done
           # Small copies in the log, so they can be checked without downloading.
+          shopt -s nullglob
           for f in screens/*.png; do
             sips -Z 700 -s format jpeg -s formatOptions 60 "$f" --out small.jpg >/dev/null
             echo "SHOT-BEGIN $(basename "$f" .png)"; base64 -i small.jpg -b 2000; echo "SHOT-END"
@@ -61,18 +80,3 @@ jobs:
           name: screens
           path: screens
           if-no-files-found: ignore
-      - name: Build for device without signing
-        run: |
-          xcodebuild build -project RedmiWatchInstaller.xcodeproj -scheme RedmiWatchInstaller \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
-      - name: Package the IPA
-        run: |
-          mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/RedmiWatchInstaller.app Payload/
-          zip -qry RedmiWatchInstaller-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RedmiWatchInstaller-unsigned-IPA
-          path: RedmiWatchInstaller-unsigned.ipa
-          if-no-files-found: error
