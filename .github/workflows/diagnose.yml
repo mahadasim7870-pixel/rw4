@@ -6,8 +6,8 @@ permissions:
   contents: read
 jobs:
   launch:
-    runs-on: macos-15
-    timeout-minutes: 30
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Build for the simulator
@@ -30,7 +30,7 @@ jobs:
           xcrun simctl install "$UDID" out/Release-iphonesimulator/RedmiWatchInstaller.app
           xcrun simctl launch "$UDID" com.mahad.RedmiWatchInstaller | tee launch.txt
           PID=$(awk '{print $2}' launch.txt)
-          for wait in 10 50; do
+          for wait in 30 120; do
             sleep $wait
             xcrun simctl io "$UDID" screenshot shot.png
             sips -Z 600 -s format jpeg -s formatOptions 50 shot.png --out small.jpg >/dev/null
